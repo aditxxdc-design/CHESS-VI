@@ -32,8 +32,7 @@ jobs:
             fi
           fi
           if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: pubspec.yaml tidak ditemukan. Ekstrak isi ZIP project ke repository atau letakkan ZIP di repository."
-            find . -maxdepth 3 -type f | sort | head -n 200
+            echo "ERROR: pubspec.yaml tidak ditemukan."
             exit 1
           fi
           PROJECT_DIR="$(dirname "$PROJECT_FILE")"
@@ -62,10 +61,6 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter pub get
 
-      - name: Remove generated counter-app test
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: rm -rf test
-
       - name: Analyze app source
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter analyze lib
@@ -81,3 +76,4 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+          
