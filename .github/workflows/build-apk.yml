@@ -1,0 +1,83 @@
+name: Build Chess 3D APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Chess 3D APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Locate Flutter project
+        shell: bash
+        run: |
+          set -e
+          PROJECT_FILE="$(find . -type f -name pubspec.yaml -not -path '*/.dart_tool/*' -not -path '*/build/*' | head -n 1 || true)"
+          if [ -z "$PROJECT_FILE" ]; then
+            ZIP_FILE="$(find . -maxdepth 3 -type f -name 'Chess3D_Offline_Flutter*.zip' | head -n 1 || true)"
+            if [ -n "$ZIP_FILE" ]; then
+              mkdir -p extracted_project
+              unzip -oq "$ZIP_FILE" -d extracted_project
+              PROJECT_FILE="$(find extracted_project -type f -name pubspec.yaml | head -n 1 || true)"
+            fi
+          fi
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: pubspec.yaml tidak ditemukan. Ekstrak isi ZIP project ke repository atau letakkan ZIP di repository."
+            find . -maxdepth 3 -type f | sort | head -n 200
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+          test -f "$PROJECT_DIR/lib/main.dart" || { echo "ERROR: lib/main.dart tidak ditemukan"; exit 1; }
+          grep -q "CHESS 3D" "$PROJECT_DIR/lib/main.dart" || { echo "ERROR: source Chess 3D tidak ditemukan"; exit 1; }
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Flutter project: $PROJECT_DIR"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Prepare Android platform
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter create --platforms=android --org com.example --project-name chess3d_offline .
+
+      - name: Get dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
+
+      - name: Remove generated counter-app test
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: rm -rf test
+
+      - name: Analyze app source
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter analyze lib
+
+      - name: Build release APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chess3d-offline-release-apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
